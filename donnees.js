@@ -1,22 +1,29 @@
 // Couche de données : Firebase (synchro temps réel) ou mode démo (stockage local).
+//
+// Deux rôles :
+//  - « proprio » : voit et gère toutes les listes (défini dans les règles Firestore).
+//  - « invite »  : ne voit que les listes dont le champ `partage` contient son adresse.
+// Chaque article recopie le champ `partage` de sa liste : c'est ce qui permet à Firestore
+// de n'envoyer à l'invitée que les articles des listes partagées avec elle.
 import { firebaseConfig } from './firebase-config.js';
 
 const SDK = 'https://www.gstatic.com/firebasejs/10.14.1/';
+const parametreDemo = new URLSearchParams(location.search).get('demo');
 
 export const LISTES_DEFAUT = [
-  { id: 'alimentaire', nom: 'Alimentaire', couleur: '#1E8C4E', ordre: 1 },
-  { id: 'bricolage',   nom: 'Bricolage',   couleur: '#D9620B', ordre: 2 },
-  { id: 'para',        nom: 'Para',        couleur: '#1D63C9', ordre: 3 },
-  { id: 'divers',      nom: 'Divers',      couleur: '#7A4FB0', ordre: 4 },
+  { id: 'alimentaire', nom: 'Courses',   couleur: '#1E8C4E', ordre: 1 },
+  { id: 'bricolage',   nom: 'Bricolage', couleur: '#D9620B', ordre: 2 },
+  { id: 'para',        nom: 'Para',      couleur: '#1D63C9', ordre: 3 },
+  { id: 'divers',      nom: 'Divers',    couleur: '#7A4FB0', ordre: 4 },
 ];
 export const COULEURS_SUPP = ['#C0283C', '#0E7C86', '#8A6B12', '#4A5A6B', '#B0347E'];
 
-export const modeDemo = !firebaseConfig.apiKey || firebaseConfig.apiKey === 'A_REMPLACER';
+export const modeDemo = parametreDemo !== null || !firebaseConfig.apiKey || firebaseConfig.apiKey === 'A_REMPLACER';
 
 /**
  * Démarre la couche de données.
- * cb.surUtilisateur(user|null), cb.surDonnees({listes, articles}), cb.surErreur(message)
- * Renvoie un objet avec les actions (ajouterArticle, basculer, ...).
+ * cb.surUtilisateur(user|null), cb.surRole('proprio'|'invite'),
+ * cb.surDonnees({listes, articles}), cb.surErreur(message)
  */
 export function demarrer(cb) {
   return modeDemo ? storeLocal(cb) : storeFirebase(cb);
@@ -36,39 +43,61 @@ async function storeFirebase(cb) {
     localCache: fs.persistentLocalCache({ tabManager: fs.persistentMultipleTabManager() }),
   });
 
-  const messageErreur = (e) => e.code === 'permission-denied'
-    ? "Ce compte Google n'a pas accès à la liste."
-    : 'Problème de synchronisation : ' + (e.message || e);
-  const signaler = (e) => cb.surErreur(messageErreur(e));
+  const signaler = (e) => cb.surErreur(e.code === 'permission-denied'
+    ? "Action refusée : ce compte n'a pas les droits nécessaires."
+    : 'Problème de synchronisation : ' + (e.message || e));
 
   let desabonnements = [];
+  const arreter = () => { desabonnements.forEach((f) => f()); desabonnements = []; };
   fa.getRedirectResult(auth).catch(signaler);
 
   fa.onAuthStateChanged(auth, (user) => {
-    desabonnements.forEach((f) => f());
-    desabonnements = [];
+    arreter();
     cb.surUtilisateur(user);
     if (!user) return;
 
-    let listes = null, articles = null, initialise = false;
-    const emettre = () => { if (listes && articles) cb.surDonnees({ listes, articles }); };
+    const email = (user.email || '').toLowerCase();
+    const cleRole = 'courses-role-' + user.uid;
+    let roleActuel = null;
 
-    desabonnements.push(fs.onSnapshot(fs.collection(db, 'listes'), (snap) => {
-      listes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      // Première utilisation : on crée les 4 listes de base (ids fixes, donc pas de doublon).
-      if (listes.length === 0 && !snap.metadata.fromCache && !initialise) {
-        initialise = true;
-        const b = fs.writeBatch(db);
-        LISTES_DEFAUT.forEach(({ id, ...l }) => b.set(fs.doc(db, 'listes', id), l));
-        b.commit().catch(signaler);
-      }
-      emettre();
-    }, signaler));
+    const ecouter = (role) => {
+      arreter();
+      roleActuel = role;
+      cb.surRole(role);
+      let listes = null, articles = null, initialise = false;
+      const emettre = () => { if (listes && articles) cb.surDonnees({ listes, articles }); };
+      const requete = (nom) => role === 'proprio'
+        ? fs.collection(db, nom)
+        : fs.query(fs.collection(db, nom), fs.where('partage', 'array-contains', email));
+      const surErreur = (e) => {
+        // Pas le droit de tout lire : ce compte est un invité.
+        if (e.code === 'permission-denied' && roleActuel === 'proprio') {
+          localStorage.setItem(cleRole, 'invite');
+          ecouter('invite');
+        } else {
+          signaler(e);
+        }
+      };
 
-    desabonnements.push(fs.onSnapshot(fs.collection(db, 'articles'), (snap) => {
-      articles = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-      emettre();
-    }, signaler));
+      desabonnements.push(fs.onSnapshot(requete('listes'), (snap) => {
+        listes = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        // Première utilisation : on crée les 4 listes de base (ids fixes, donc pas de doublon).
+        if (role === 'proprio' && listes.length === 0 && !snap.metadata.fromCache && !initialise) {
+          initialise = true;
+          const b = fs.writeBatch(db);
+          LISTES_DEFAUT.forEach(({ id, ...l }) => b.set(fs.doc(db, 'listes', id), { ...l, partage: [] }));
+          b.commit().catch(signaler);
+        }
+        emettre();
+      }, surErreur));
+
+      desabonnements.push(fs.onSnapshot(requete('articles'), (snap) => {
+        articles = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+        emettre();
+      }, surErreur));
+    };
+
+    ecouter(localStorage.getItem(cleRole) || 'proprio');
   });
 
   // Les écritures sont appliquées tout de suite en local ; on n'attend pas le serveur.
@@ -90,11 +119,20 @@ async function storeFirebase(cb) {
     deconnexion: () => fa.signOut(auth),
     ajouterListe(nom, couleur, ordre) {
       const ref = fs.doc(fs.collection(db, 'listes'));
-      lancer(fs.setDoc(ref, { nom, couleur, ordre }));
+      lancer(fs.setDoc(ref, { nom, couleur, ordre, partage: [] }));
       return ref.id;
     },
-    ajouterArticle: (listeId, nom, quantite) =>
-      lancer(fs.addDoc(fs.collection(db, 'articles'), { listeId, nom, quantite, coche: false, creeLe: Date.now() })),
+    renommerListe: (listeId, nom) => lancer(fs.updateDoc(fs.doc(db, 'listes', listeId), { nom })),
+    // Change les personnes avec qui la liste est partagée, et recopie sur tous ses articles.
+    partagerListe(listeId, partage, idsArticles) {
+      const b = fs.writeBatch(db);
+      b.update(fs.doc(db, 'listes', listeId), { partage });
+      idsArticles.forEach((id) => b.update(fs.doc(db, 'articles', id), { partage }));
+      lancer(b.commit());
+    },
+    ajouterArticle: (listeId, nom, quantite, partage) =>
+      lancer(fs.addDoc(fs.collection(db, 'articles'),
+        { listeId, nom, quantite, coche: false, creeLe: Date.now(), partage })),
     basculer: (id, coche) =>
       lancer(fs.updateDoc(fs.doc(db, 'articles', id), { coche, cocheLe: coche ? Date.now() : null })),
     supprimerArticle: (id) => lancer(fs.deleteDoc(fs.doc(db, 'articles', id))),
@@ -112,32 +150,45 @@ async function storeFirebase(cb) {
   };
 }
 
-/* ===================== Mode démo (sans Firebase) ===================== */
+/* ===================== Mode démo (sans Firebase) =====================
+   ?demo          → vue propriétaire
+   ?demo=invite   → vue invitée (seulement les listes partagées) */
 function storeLocal(cb) {
   const CLE = 'courses-demo';
+  const role = parametreDemo === 'invite' ? 'invite' : 'proprio';
   const lire = () => {
     try { return JSON.parse(localStorage.getItem(CLE)) || null; } catch { return null; }
   };
-  let etat = lire() || { listes: LISTES_DEFAUT.map((l) => ({ ...l })), articles: [] };
+  let etat = lire() || { listes: LISTES_DEFAUT.map((l) => ({ ...l, partage: [] })), articles: [] };
   const id = () => Math.random().toString(36).slice(2, 10);
+  const visible = (x) => role === 'proprio' || (x.partage || []).length > 0;
+  const emettre = () => cb.surDonnees({ listes: etat.listes.filter(visible), articles: etat.articles.filter(visible) });
   const sauver = () => { localStorage.setItem(CLE, JSON.stringify(etat)); emettre(); };
-  const emettre = () => cb.surDonnees({ listes: [...etat.listes], articles: [...etat.articles] });
   window.addEventListener('storage', (e) => { if (e.key === CLE) { etat = lire() || etat; emettre(); } });
 
-  const user = { displayName: 'Mode démo', email: 'données sur cet appareil uniquement' };
-  setTimeout(() => { cb.surUtilisateur(user); emettre(); }, 0);
+  const user = { displayName: role === 'invite' ? 'Démo invitée' : 'Mode démo', email: 'données sur cet appareil uniquement' };
+  setTimeout(() => { cb.surUtilisateur(user); cb.surRole(role); emettre(); }, 0);
 
   return {
     async connexion() {},
     async deconnexion() {},
     ajouterListe(nom, couleur, ordre) {
       const nouvelId = id();
-      etat.listes.push({ id: nouvelId, nom, couleur, ordre });
+      etat.listes.push({ id: nouvelId, nom, couleur, ordre, partage: [] });
       sauver();
       return nouvelId;
     },
-    ajouterArticle(listeId, nom, quantite) {
-      etat.articles.push({ id: id(), listeId, nom, quantite, coche: false, creeLe: Date.now() }); sauver();
+    renommerListe(listeId, nom) {
+      const l = etat.listes.find((x) => x.id === listeId);
+      if (l) { l.nom = nom; sauver(); }
+    },
+    partagerListe(listeId, partage) {
+      etat.listes.filter((l) => l.id === listeId).forEach((l) => { l.partage = partage; });
+      etat.articles.filter((a) => a.listeId === listeId).forEach((a) => { a.partage = partage; });
+      sauver();
+    },
+    ajouterArticle(listeId, nom, quantite, partage) {
+      etat.articles.push({ id: id(), listeId, nom, quantite, coche: false, creeLe: Date.now(), partage }); sauver();
     },
     basculer(aid, coche) {
       const a = etat.articles.find((x) => x.id === aid);

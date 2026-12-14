@@ -11,10 +11,12 @@ const etat = {
   listes: [],
   articles: [],
   active: localStorage.getItem('courses-liste-active') || 'alimentaire',
-  dernierAjout: null,
+  role: 'proprio',
+  charge: false,
   erreur: '',
 };
 let store;
+const proprio = () => etat.role === 'proprio';
 
 /* ---------- Démarrage ---------- */
 (async function init() {
@@ -26,9 +28,14 @@ let store;
         $('ecran-appli').hidden = !user;
         if (user) $('compte').textContent = `Connecté : ${user.displayName || ''} (${user.email || ''})`;
       },
+      surRole(role) {
+        etat.role = role;
+        etat.charge = false;
+      },
       surDonnees({ listes, articles }) {
         etat.listes = listes.sort((a, b) => (a.ordre ?? 99) - (b.ordre ?? 99));
         etat.articles = articles;
+        etat.charge = true;
         etat.erreur = '';
         rendre();
       },
@@ -54,30 +61,54 @@ window.addEventListener('offline', rendreBandeau);
 function listeActive() {
   return etat.listes.find((l) => l.id === etat.active) || etat.listes[0];
 }
+const articlesDe = (listeId) => etat.articles.filter((a) => a.listeId === listeId);
 
 function rendre() {
   const liste = listeActive();
-  if (!liste) return;
-  etat.active = liste.id;
-  document.documentElement.style.setProperty('--c', liste.couleur);
+  const aucune = !liste;
+  $('form-ajout').hidden = aucune;
 
   // Onglets
   $('onglets').innerHTML = etat.listes.map((l) => {
     const nb = etat.articles.filter((a) => a.listeId === l.id && !a.coche).length;
     return `<button type="button" class="onglet" data-liste="${echapper(l.id)}" style="--couleur:${echapper(l.couleur)}"
-      aria-current="${l.id === liste.id}"><span class="pastille"></span>${echapper(l.nom)}${nb ? `<span class="nb">${nb}</span>` : ''}</button>`;
-  }).join('') + `<button type="button" class="onglet onglet-ajout" id="btn-nouvelle-liste" aria-label="Nouvelle liste">+ Liste</button>`;
+      aria-current="${l.id === liste?.id}"><span class="pastille"></span>${echapper(l.nom)}${nb ? `<span class="nb">${nb}</span>` : ''}</button>`;
+  }).join('') + (proprio()
+    ? `<button type="button" class="onglet onglet-ajout" id="btn-nouvelle-liste" aria-label="Nouvelle liste">+ Liste</button>`
+    : '');
+
+  if (aucune) {
+    $('titre-liste').textContent = 'Courses';
+    $('resume-liste').textContent = '';
+    $('a-prendre').innerHTML = '';
+    $('pris').innerHTML = '';
+    $('bloc-pris').hidden = true;
+    $('vide').hidden = false;
+    $('vide').textContent = etat.charge
+      ? "Aucune liste n'est partagée avec ce compte pour l'instant."
+      : 'Chargement…';
+    rendreBandeau();
+    return;
+  }
+
+  etat.active = liste.id;
+  document.documentElement.style.setProperty('--c', liste.couleur);
 
   // Articles
-  const articles = etat.articles.filter((a) => a.listeId === liste.id);
+  const articles = articlesDe(liste.id);
   const aPrendre = articles.filter((a) => !a.coche).sort((a, b) => (a.creeLe || 0) - (b.creeLe || 0));
   const pris = articles.filter((a) => a.coche).sort((a, b) => (b.cocheLe || 0) - (a.cocheLe || 0));
+  const nbPartage = (liste.partage || []).length;
 
   $('titre-liste').textContent = liste.nom;
-  $('resume-liste').textContent = aPrendre.length === 0
+  const resume = aPrendre.length === 0
     ? (pris.length ? 'Tout est pris.' : 'Liste vide.')
     : `${aPrendre.length} à prendre`;
+  $('resume-liste').textContent = proprio() && nbPartage
+    ? `${resume} Partagée avec ${nbPartage} personne${nbPartage > 1 ? 's' : ''}.`
+    : resume;
   $('a-prendre').innerHTML = aPrendre.map(ligne).join('');
+  $('vide').textContent = "Rien à prendre ici. Ajoute un article en bas de l'écran.";
   $('vide').hidden = aPrendre.length > 0;
   $('bloc-pris').hidden = pris.length === 0;
   $('titre-pris').textContent = `Pris (${pris.length})`;
@@ -88,8 +119,7 @@ function rendre() {
 
 function ligne(a) {
   const qte = a.quantite ? `<span class="qte">${echapper(a.quantite)}</span>` : '';
-  const nouveau = a.id === etat.dernierAjout ? ' class="nouveau"' : '';
-  return `<li${nouveau}>
+  return `<li>
     <button type="button" class="article" data-basculer="${echapper(a.id)}" role="checkbox" aria-checked="${!!a.coche}">
       <span class="case">${COCHE_SVG}</span><span class="nom">${echapper(a.nom)}</span>${qte}
     </button>
@@ -119,8 +149,7 @@ $('onglets').addEventListener('click', (e) => {
   const btn = e.target.closest('button');
   if (!btn) return;
   if (btn.id === 'btn-nouvelle-liste') {
-    $('champ-liste').value = '';
-    $('dlg-liste').showModal();
+    ouvrirDialogueListe('creer');
     return;
   }
   etat.active = btn.dataset.liste;
@@ -141,34 +170,52 @@ $('contenu').addEventListener('click', (e) => {
 });
 
 $('btn-vider').addEventListener('click', () => {
-  const ids = etat.articles.filter((a) => a.listeId === etat.active && a.coche).map((a) => a.id);
+  const ids = articlesDe(etat.active).filter((a) => a.coche).map((a) => a.id);
   if (ids.length) store.supprimerArticles(ids);
 });
 
 $('form-ajout').addEventListener('submit', (e) => {
   e.preventDefault();
+  const liste = listeActive();
   const nom = $('champ-nom').value.trim();
   const quantite = $('champ-qte').value.trim();
+  if (!liste) return;
   if (!nom) { $('champ-nom').focus(); return; }
   // On évite le doublon : si l'article est déjà dans la liste, on le remet « à prendre ».
-  const existant = etat.articles.find((a) => a.listeId === etat.active && a.nom.toLowerCase() === nom.toLowerCase());
+  const existant = articlesDe(liste.id).find((a) => a.nom.toLowerCase() === nom.toLowerCase());
   if (existant) {
     if (existant.coche) store.basculer(existant.id, false);
-    etat.dernierAjout = existant.id;
   } else {
-    etat.dernierAjout = null;
-    store.ajouterArticle(etat.active, nom, quantite);
+    store.ajouterArticle(liste.id, nom, quantite, liste.partage || []);
   }
   $('champ-nom').value = '';
   $('champ-qte').value = '';
   $('champ-nom').focus();
 });
 
+/* ----- Créer / renommer une liste ----- */
+let modeDialogueListe = 'creer';
+function ouvrirDialogueListe(mode) {
+  modeDialogueListe = mode;
+  const renommer = mode === 'renommer';
+  $('titre-dlg-liste').textContent = renommer ? 'Renommer la liste' : 'Nouvelle liste';
+  $('btn-ok-liste').textContent = renommer ? 'Renommer' : 'Créer la liste';
+  $('champ-liste').value = renommer ? (listeActive()?.nom || '') : '';
+  $('dlg-liste').showModal();
+  $('champ-liste').select();
+}
+
 $('btn-annuler-liste').addEventListener('click', () => $('dlg-liste').close('annuler'));
 
 $('dlg-liste').addEventListener('close', () => {
   const nom = $('champ-liste').value.trim();
   if ($('dlg-liste').returnValue !== 'ok' || !nom) return;
+
+  if (modeDialogueListe === 'renommer') {
+    const liste = listeActive();
+    if (liste && liste.nom !== nom) store.renommerListe(liste.id, nom);
+    return;
+  }
   const deja = etat.listes.find((l) => l.nom.toLowerCase() === nom.toLowerCase());
   if (deja) { etat.active = deja.id; rendre(); return; }
   const utilisees = new Set(etat.listes.map((l) => l.couleur));
@@ -179,20 +226,75 @@ $('dlg-liste').addEventListener('close', () => {
   rendre();
 });
 
+/* ----- Partage ----- */
+let partageEnCours = [];
+function rendrePartage() {
+  $('liste-partage').innerHTML = partageEnCours.map((email) => `<li>
+    <span class="email">${echapper(email)}</span>
+    <button type="button" class="btn-texte" data-retirer="${echapper(email)}">Retirer</button>
+  </li>`).join('');
+  $('aucun-partage').hidden = partageEnCours.length > 0;
+}
+function enregistrerPartage() {
+  const liste = listeActive();
+  if (!liste) return;
+  store.partagerListe(liste.id, [...partageEnCours], articlesDe(liste.id).map((a) => a.id));
+  rendrePartage();
+}
+
+$('btn-ajout-email').addEventListener('click', () => {
+  const email = $('champ-email').value.trim().toLowerCase();
+  $('erreur-partage').textContent = '';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    $('erreur-partage').textContent = 'Adresse invalide. Exemple : prenom.nom@gmail.com';
+    return;
+  }
+  if (!partageEnCours.includes(email)) {
+    partageEnCours.push(email);
+    enregistrerPartage();
+  }
+  $('champ-email').value = '';
+});
+$('champ-email').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); $('btn-ajout-email').click(); }
+});
+$('liste-partage').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-retirer]');
+  if (!btn) return;
+  partageEnCours = partageEnCours.filter((x) => x !== btn.dataset.retirer);
+  enregistrerPartage();
+});
+
+/* ----- Options ----- */
 $('btn-options').addEventListener('click', () => {
   const liste = listeActive();
-  $('btn-suppr-liste').textContent = `Supprimer la liste « ${liste?.nom ?? ''} »`;
-  $('btn-suppr-liste').hidden = etat.listes.length <= 1;
+  const avecListe = proprio() && !!liste;
+  $('btn-partager').hidden = !avecListe;
+  $('btn-renommer').hidden = !avecListe;
+  $('btn-suppr-liste').hidden = !avecListe || etat.listes.length <= 1;
+  if (liste) {
+    $('btn-partager').textContent = `Partager « ${liste.nom} »`;
+    $('btn-suppr-liste').textContent = `Supprimer la liste « ${liste.nom} »`;
+  }
   $('btn-deconnexion').hidden = modeDemo;
   $('dlg-options').showModal();
 });
 
 $('dlg-options').addEventListener('close', () => {
   const choix = $('dlg-options').returnValue;
+  const liste = listeActive();
   if (choix === 'deconnexion') store.deconnexion();
-  if (choix === 'supprimer-liste') {
-    const liste = listeActive();
-    const ids = etat.articles.filter((a) => a.listeId === liste.id).map((a) => a.id);
+  if (choix === 'renommer' && liste) ouvrirDialogueListe('renommer');
+  if (choix === 'partager' && liste) {
+    partageEnCours = [...(liste.partage || [])];
+    $('titre-partage').textContent = `Partager « ${liste.nom} »`;
+    $('champ-email').value = '';
+    $('erreur-partage').textContent = '';
+    rendrePartage();
+    $('dlg-partage').showModal();
+  }
+  if (choix === 'supprimer-liste' && liste) {
+    const ids = articlesDe(liste.id).map((a) => a.id);
     const msg = ids.length
       ? `Supprimer la liste « ${liste.nom} » et ses ${ids.length} article(s) ?`
       : `Supprimer la liste « ${liste.nom} » ?`;

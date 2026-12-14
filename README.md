@@ -3,7 +3,8 @@
 Listes de courses synchronisées en temps réel entre téléphone et PC.
 
 ## Fonctions
-- Listes : Alimentaire, Bricolage, Para, Divers + listes ajoutées (bouton « + Liste »).
+- Listes : Courses, Bricolage, Para, Divers + listes ajoutées (bouton « + Liste »). Renommer une liste depuis le menu « ⋯ ».
+- Partage liste par liste : une personne invitée ne voit que les listes partagées avec elle.
 - Ajout rapide (champ en bas + Entrée), quantité facultative.
 - Toucher un article = coché / décoché. « Vider les articles cochés » pour nettoyer.
 - Ajouter un article déjà présent le remet « à prendre » au lieu de créer un doublon.
@@ -23,14 +24,20 @@ Listes de courses synchronisées en temps réel entre téléphone et PC.
 | `manifest.webmanifest`, `icones/` | Nom et icône pour l'écran d'accueil |
 
 ## Données (Firestore)
-- `listes/{id}` : `nom`, `couleur`, `ordre`
-- `articles/{id}` : `listeId`, `nom`, `quantite`, `coche`, `creeLe`, `cocheLe`
+- `listes/{id}` : `nom`, `couleur`, `ordre`, `partage` (adresses des invités)
+- `articles/{id}` : `listeId`, `nom`, `quantite`, `coche`, `creeLe`, `cocheLe`, `partage` (copie de celui de la liste)
+
+Le champ `partage` est recopié sur chaque article : c'est ce qui permet à Firestore de n'envoyer
+à une personne invitée que les articles de ses listes. Le propriétaire est désigné dans les règles.
 
 ## Tester en local
-Depuis le dossier du projet : `python -m http.server 5173 --directory applis/courses`, puis ouvrir http://localhost:5173.
+Depuis le dossier du projet : `python -m http.server 5173 --directory applis/courses`, puis ouvrir :
+- http://localhost:5173/?demo : mode démo, vue propriétaire (données locales) ;
+- http://localhost:5173/?demo=invite : mode démo, vue invitée (seulement les listes partagées).
 
 ## Mise à jour de l'appli
 Après une modification, augmenter `VERSION` dans `sw.js` (ex. `courses-v2`) pour que les téléphones récupèrent la nouvelle version.
 
 ## Partager avec quelqu'un
-Ajouter son adresse Gmail dans la liste des règles Firestore (console Firebase → Firestore → Règles).
+Dans l'appli (compte propriétaire) : menu « ⋯ » de la liste → « Partager » → son adresse Gmail.
+Pas besoin de toucher aux règles Firestore.

@@ -1,24 +1,46 @@
 rules_version = '2';
 
 // Règles de sécurité Firestore de l'appli Courses.
-// Seuls les comptes Google listés ci-dessous peuvent lire et écrire.
-// ⚠️ Ce fichier est public sur GitHub : on n'y met PAS les vraies adresses.
-// Les vraies règles (avec ton adresse) se collent directement dans la console Firebase.
-// Pour partager avec quelqu'un plus tard : ajouter son adresse Gmail dans la liste.
+// ⚠️ Ce fichier est public sur GitHub : on n'y met PAS la vraie adresse.
+// Les vraies règles (avec l'adresse du propriétaire) se collent dans la console Firebase.
+//
+// - Le propriétaire voit et modifie tout.
+// - Une personne invitée ne voit et ne modifie QUE les listes dont le champ `partage`
+//   contient son adresse (et leurs articles). Le partage se règle dans l'appli,
+//   pas ici : pas besoin de retoucher ces règles pour partager une liste.
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    function autorise() {
-      return request.auth != null
-        && request.auth.token.email_verified == true
-        && request.auth.token.email in ['TON_ADRESSE@gmail.com'];
+    function connecte() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function email() {
+      return request.auth.token.email;
+    }
+    function proprio() {
+      return connecte() && email() in ['ADRESSE_DU_PROPRIETAIRE@gmail.com'];
+    }
+    function liste(id) {
+      return get(/databases/$(database)/documents/listes/$(id)).data;
     }
 
     match /listes/{id} {
-      allow read, write: if autorise();
+      allow read: if proprio() || (connecte() && email() in resource.data.partage);
+      allow write: if proprio();
     }
+
     match /articles/{id} {
-      allow read, write: if autorise();
+      allow read, delete: if proprio()
+        || (connecte() && email() in resource.data.partage);
+      allow create: if proprio()
+        || (connecte()
+            && email() in liste(request.resource.data.listeId).partage
+            && request.resource.data.partage == liste(request.resource.data.listeId).partage);
+      allow update: if proprio()
+        || (connecte()
+            && email() in resource.data.partage
+            && request.resource.data.listeId == resource.data.listeId
+            && request.resource.data.partage == resource.data.partage);
     }
   }
 }

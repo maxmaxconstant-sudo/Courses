@@ -216,6 +216,19 @@ dialog input:focus { border-color: var(--encre); outline: none; }
   background: var(--papier); font-weight: 700;
 }
 .btn-large.btn-texte { border: 0; }
+
+/* Partage */
+.liste-partage { list-style: none; margin: 0 0 12px; padding: 0; }
+.liste-partage li {
+  display: flex; align-items: center; gap: 8px;
+  min-height: 52px; border-bottom: 1px solid var(--trait);
+}
+.liste-partage .email { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 600; }
+.liste-partage .btn-texte { flex: none; color: var(--danger); }
+.ajout-partage { display: flex; gap: 8px; margin-top: 8px; }
+.ajout-partage input { flex: 1; min-width: 0; }
+.ajout-partage .btn-principal { flex: none; padding: 0 16px; }
+#erreur-partage:empty { display: none; }
 .btn-danger { color: var(--danger); border-color: #f1c4c1; }
 
 @media (prefers-reduced-motion: no-preference) {
