@@ -1,6 +1,6 @@
 // Service worker : permet d'ouvrir l'appli même sans réseau.
 // Les données, elles, sont gérées hors-ligne par Firebase.
-const VERSION = 'courses-v2';
+const VERSION = 'courses-v3';
 const COQUILLE = [
   './', 'index.html', 'style.css', 'app.js', 'donnees.js', 'firebase-config.js',
   'manifest.webmanifest', 'icones/icone.svg', 'icones/icone-192.png',
@@ -26,9 +26,9 @@ self.addEventListener('fetch', (e) => {
   // Fichiers de l'appli : réseau d'abord (pour avoir la dernière version), cache si hors-ligne.
   if (url.origin === location.origin) {
     e.respondWith(
-      fetch(req)
+      fetch(req, { cache: 'no-cache' }) // toujours vérifier auprès du serveur
         .then((rep) => { const copie = rep.clone(); caches.open(VERSION).then((c) => c.put(req, copie)); return rep; })
-        .catch(() => caches.match(req).then((r) => r || caches.match('index.html')))
+        .catch(() => caches.match(req, { ignoreSearch: true }).then((r) => r || caches.match('index.html')))
     );
     return;
   }

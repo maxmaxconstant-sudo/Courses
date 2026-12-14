@@ -52,7 +52,16 @@ const proprio = () => etat.role === 'proprio';
 })();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  // Quand une nouvelle version de l'appli prend le relais, on recharge la page une fois
+  // pour ne jamais mélanger l'ancienne et la nouvelle version.
+  const avaitUnControleur = !!navigator.serviceWorker.controller;
+  let rechargee = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (avaitUnControleur && !rechargee) { rechargee = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' })
+    .then((r) => r.update())
+    .catch(() => {});
 }
 window.addEventListener('online', rendreBandeau);
 window.addEventListener('offline', rendreBandeau);
