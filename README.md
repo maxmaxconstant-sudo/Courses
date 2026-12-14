@@ -36,7 +36,7 @@ Depuis le dossier du projet : `python -m http.server 5173 --directory applis/cou
 - http://localhost:5173/?demo=invite : mode démo, vue invitée (seulement les listes partagées).
 
 ## Mise à jour de l'appli
-Après une modification, augmenter `VERSION` dans `sw.js` (ex. `courses-v2`) pour que les téléphones récupèrent la nouvelle version.
+Après une modification : augmenter `VERSION` dans `sw.js` (ex. `courses-v4`) **et** le `?v=` de `app.js` et `style.css` dans `index.html`. L'appli se recharge alors toute seule sur les téléphones.
 
 ## Partager avec quelqu'un
 Dans l'appli (compte propriétaire) : menu « ⋯ » de la liste → « Partager » → son adresse Gmail.
