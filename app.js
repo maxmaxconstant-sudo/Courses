@@ -214,11 +214,15 @@ function ouvrirDialogueListe(mode) {
   $('champ-liste').select();
 }
 
-$('btn-annuler-liste').addEventListener('click', () => $('dlg-liste').close('annuler'));
+$('btn-annuler-liste').addEventListener('click', () => $('dlg-liste').close());
 
-$('dlg-liste').addEventListener('close', () => {
+// Chaque bouton agit directement au clic (on ne dépend pas de l'événement « close »,
+// envoyé en différé, voire pas du tout, par certains navigateurs).
+$('form-liste').addEventListener('submit', (e) => {
+  e.preventDefault();
   const nom = $('champ-liste').value.trim();
-  if ($('dlg-liste').returnValue !== 'ok' || !nom) return;
+  if (!nom) { $('champ-liste').focus(); return; }
+  $('dlg-liste').close();
 
   if (modeDialogueListe === 'renommer') {
     const liste = listeActive();
@@ -289,9 +293,15 @@ $('btn-options').addEventListener('click', () => {
   $('dlg-options').showModal();
 });
 
-$('dlg-options').addEventListener('close', () => {
-  const choix = $('dlg-options').returnValue;
+$('form-partage').addEventListener('submit', (e) => e.preventDefault());
+$('btn-fin-partage').addEventListener('click', () => $('dlg-partage').close());
+
+$('dlg-options').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-action]');
+  if (!btn) return;
+  const choix = btn.dataset.action;
   const liste = listeActive();
+  $('dlg-options').close();
   if (choix === 'deconnexion') store.deconnexion();
   if (choix === 'renommer' && liste) ouvrirDialogueListe('renommer');
   if (choix === 'partager' && liste) {

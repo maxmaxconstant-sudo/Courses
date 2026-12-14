@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:wght@700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=3">
+  <link rel="stylesheet" href="style.css?v=4">
 </head>
 <body>
   <!-- Écran de chargement -->
@@ -68,19 +68,19 @@
 
   <!-- Fenêtre : nom de liste (créer ou renommer) -->
   <dialog id="dlg-liste">
-    <form method="dialog" id="form-liste">
+    <form id="form-liste">
       <h2 id="titre-dlg-liste">Nouvelle liste</h2>
       <input id="champ-liste" type="text" placeholder="Ex. : Pharmacie" aria-label="Nom de la liste" maxlength="30" autocapitalize="sentences" autofocus>
       <div class="actions-dlg">
         <button id="btn-annuler-liste" class="btn-texte" type="button">Annuler</button>
-        <button id="btn-ok-liste" value="ok" class="btn-principal" type="submit">Créer la liste</button>
+        <button id="btn-ok-liste" class="btn-principal" type="submit">Créer la liste</button>
       </div>
     </form>
   </dialog>
 
   <!-- Fenêtre : partage d'une liste -->
   <dialog id="dlg-partage">
-    <form method="dialog" id="form-partage">
+    <form id="form-partage">
       <h2 id="titre-partage">Partager</h2>
       <p class="discret">Ces personnes voient et modifient cette liste, et aucune autre. Elles se connectent avec leur compte Google.</p>
       <ul id="liste-partage" class="liste-partage"></ul>
@@ -91,24 +91,24 @@
       </div>
       <p id="erreur-partage" class="erreur" role="alert"></p>
       <div class="actions-dlg">
-        <button value="fermer" class="btn-principal" type="submit">Terminé</button>
+        <button id="btn-fin-partage" class="btn-principal" type="button">Terminé</button>
       </div>
     </form>
   </dialog>
 
   <!-- Fenêtre : options -->
   <dialog id="dlg-options">
-    <form method="dialog">
+    <div>
       <h2>Options</h2>
       <p id="compte" class="discret"></p>
-      <button value="partager" id="btn-partager" class="btn-large" type="submit">Partager cette liste</button>
-      <button value="renommer" id="btn-renommer" class="btn-large" type="submit">Renommer cette liste</button>
-      <button value="supprimer-liste" id="btn-suppr-liste" class="btn-large btn-danger" type="submit">Supprimer cette liste</button>
-      <button value="deconnexion" id="btn-deconnexion" class="btn-large" type="submit">Se déconnecter</button>
-      <button value="fermer" class="btn-large btn-texte" type="submit">Fermer</button>
-    </form>
+      <button data-action="partager" id="btn-partager" class="btn-large" type="button">Partager cette liste</button>
+      <button data-action="renommer" id="btn-renommer" class="btn-large" type="button">Renommer cette liste</button>
+      <button data-action="supprimer-liste" id="btn-suppr-liste" class="btn-large btn-danger" type="button">Supprimer cette liste</button>
+      <button data-action="deconnexion" id="btn-deconnexion" class="btn-large" type="button">Se déconnecter</button>
+      <button data-action="fermer" class="btn-large btn-texte" type="button">Fermer</button>
+    </div>
   </dialog>
 
-  <script type="module" src="app.js?v=3"></script>
+  <script type="module" src="app.js?v=4"></script>
 </body>
 </html>
