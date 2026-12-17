@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@500;600;700&family=Barlow+Condensed:wght@700;800&display=swap">
-  <link rel="stylesheet" href="style.css?v=4">
+  <link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
   <!-- Écran de chargement -->
@@ -44,8 +44,9 @@
         </button>
       </header>
       <p id="resume-liste" class="resume"></p>
+      <button id="btn-trier" class="btn-trier" type="button" hidden></button>
 
-      <ul id="a-prendre" class="articles"></ul>
+      <div id="a-prendre"></div>
       <p id="vide" class="vide" hidden>Rien à prendre ici. Ajoute un article en bas de l'écran.</p>
 
       <section id="bloc-pris" hidden>
@@ -96,6 +97,17 @@
     </form>
   </dialog>
 
+  <!-- Fenêtre : choix du rayon d'un article -->
+  <dialog id="dlg-rayon">
+    <div>
+      <h2 id="titre-rayon">Rayon</h2>
+      <div id="choix-rayons" class="choix-rayons"></div>
+      <div class="actions-dlg">
+        <button id="btn-annuler-rayon" class="btn-texte" type="button">Annuler</button>
+      </div>
+    </div>
+  </dialog>
+
   <!-- Fenêtre : options -->
   <dialog id="dlg-options">
     <div>
@@ -109,6 +121,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="app.js?v=4"></script>
+  <script type="module" src="app.js?v=5"></script>
 </body>
 </html>

@@ -136,6 +136,12 @@ async function storeFirebase(cb) {
     basculer: (id, coche) =>
       lancer(fs.updateDoc(fs.doc(db, 'articles', id), { coche, cocheLe: coche ? Date.now() : null })),
     supprimerArticle: (id) => lancer(fs.deleteDoc(fs.doc(db, 'articles', id))),
+    // Tri par rayon : affichage synchronisé (champ de la liste) et rayon choisi à la main.
+    trierListe: (listeId, parRayon) => lancer(fs.updateDoc(fs.doc(db, 'listes', listeId), { parRayon })),
+    changerRayon: (id, rayon) => lancer(fs.updateDoc(fs.doc(db, 'articles', id), { rayon })),
+    // La liste retient le rayon choisi pour ce nom d'article, pour les prochaines fois.
+    apprendreRayon: (listeId, cle, rayon) =>
+      lancer(fs.updateDoc(fs.doc(db, 'listes', listeId), new fs.FieldPath('rayons', cle), rayon)),
     supprimerArticles(ids) {
       const b = fs.writeBatch(db);
       ids.forEach((id) => b.delete(fs.doc(db, 'articles', id)));
@@ -195,6 +201,18 @@ function storeLocal(cb) {
       if (a) { a.coche = coche; a.cocheLe = coche ? Date.now() : null; sauver(); }
     },
     supprimerArticle(aid) { etat.articles = etat.articles.filter((x) => x.id !== aid); sauver(); },
+    trierListe(listeId, parRayon) {
+      const l = etat.listes.find((x) => x.id === listeId);
+      if (l) { l.parRayon = parRayon; sauver(); }
+    },
+    changerRayon(aid, rayon) {
+      const a = etat.articles.find((x) => x.id === aid);
+      if (a) { a.rayon = rayon; sauver(); }
+    },
+    apprendreRayon(listeId, cle, rayon) {
+      const l = etat.listes.find((x) => x.id === listeId);
+      if (l) { l.rayons = { ...(l.rayons || {}), [cle]: rayon }; sauver(); }
+    },
     supprimerArticles(ids) { etat.articles = etat.articles.filter((x) => !ids.includes(x.id)); sauver(); },
     supprimerListe(listeId) {
       etat.listes = etat.listes.filter((l) => l.id !== listeId);

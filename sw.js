@@ -1,8 +1,8 @@
 // Service worker : permet d'ouvrir l'appli même sans réseau.
 // Les données, elles, sont gérées hors-ligne par Firebase.
-const VERSION = 'courses-v4';
+const VERSION = 'courses-v5';
 const COQUILLE = [
-  './', 'index.html', 'style.css', 'app.js', 'donnees.js', 'firebase-config.js',
+  './', 'index.html', 'style.css', 'app.js', 'donnees.js', 'rayons.js', 'firebase-config.js',
   'manifest.webmanifest', 'icones/icone.svg', 'icones/icone-192.png',
 ];
 

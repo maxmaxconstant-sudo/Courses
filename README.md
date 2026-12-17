@@ -8,6 +8,7 @@ Listes de courses synchronisées en temps réel entre téléphone et PC.
 - Ajout rapide (champ en bas + Entrée), quantité facultative.
 - Toucher un article = coché / décoché. « Vider les articles cochés » pour nettoyer.
 - Ajouter un article déjà présent le remet « à prendre » au lieu de créer un doublon.
+- **Trier par rayon** (listes de courses alimentaires) : un bouton regroupe les articles à prendre par rayon, dans l'ordre d'un parcours de supermarché (fruits et légumes, boulangerie, boucherie, crèmerie, frais, épicerie, boissons, hygiène, entretien, maison, animaux, surgelés). Le classement se fait dans l'appli avec un dictionnaire (`rayons.js`), sans réseau ni IA. Le réglage est synchronisé entre téléphone et PC. Le bouton ⇄ d'un article permet de changer son rayon, et la liste retient ce choix pour la prochaine fois.
 - Marche hors-ligne (au magasin sans réseau) : tout se resynchronise au retour du réseau.
 - Installable sur l'écran d'accueil (PWA).
 
@@ -17,6 +18,7 @@ Listes de courses synchronisées en temps réel entre téléphone et PC.
 | `index.html` | La page |
 | `style.css` | Le design |
 | `app.js` | L'interface (affichage, boutons) |
+| `rayons.js` | Les rayons du magasin et le dictionnaire de mots pour classer les articles |
 | `donnees.js` | Les données : Firebase, ou mode démo local si pas configuré |
 | `firebase-config.js` | Identifiants du projet Firebase (pas secrets) |
 | `firestore.rules` | Modèle des règles de sécurité (les vraies sont dans la console Firebase) |
@@ -25,7 +27,8 @@ Listes de courses synchronisées en temps réel entre téléphone et PC.
 
 ## Données (Firestore)
 - `listes/{id}` : `nom`, `couleur`, `ordre`, `partage` (adresses des invités)
-- `articles/{id}` : `listeId`, `nom`, `quantite`, `coche`, `creeLe`, `cocheLe`, `partage` (copie de celui de la liste)
+- `listes/{id}` (tri) : `parRayon` (affichage par rayon), `rayons` (nom d'article → rayon choisi à la main)
+- `articles/{id}` : `listeId`, `nom`, `quantite`, `coche`, `creeLe`, `cocheLe`, `partage` (copie de celui de la liste), `rayon` (choisi à la main, facultatif)
 
 Le champ `partage` est recopié sur chaque article : c'est ce qui permet à Firestore de n'envoyer
 à une personne invitée que les articles de ses listes. Le propriétaire est désigné dans les règles.

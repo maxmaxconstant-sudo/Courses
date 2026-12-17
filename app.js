@@ -1,5 +1,6 @@
 // Interface de l'appli Courses.
 import { demarrer, modeDemo, COULEURS_SUPP } from './donnees.js';
+import { RAYONS, rayonParId, deviner, normaliser } from './rayons.js';
 
 const $ = (id) => document.getElementById(id);
 const echapper = (t) => String(t ?? '').replace(/[&<>"']/g, (c) =>
@@ -72,6 +73,18 @@ function listeActive() {
 }
 const articlesDe = (listeId) => etat.articles.filter((a) => a.listeId === listeId);
 
+/* ---------- Tri par rayon ---------- */
+// Seulement pour les listes de courses alimentaires (pas Bricolage, Para…).
+const triable = (l) => !!l && (l.id === 'alimentaire' || /course|super|march/i.test(l.nom || ''));
+// Proprio : réglage synchronisé sur la liste. Invité (pas le droit de modifier la liste) : réglage local.
+function parRayon(l) {
+  if (proprio()) return !!l.parRayon;
+  const local = localStorage.getItem('courses-tri-' + l.id);
+  return local === null ? !!l.parRayon : local === '1';
+}
+// Rayon choisi à la main > rayon retenu par la liste > dictionnaire.
+const rayonDe = (a, l) => (rayonParId[a.rayon] && a.rayon) || l.rayons?.[normaliser(a.nom)] || deviner(a.nom);
+
 function rendre() {
   const liste = listeActive();
   const aucune = !liste;
@@ -90,6 +103,7 @@ function rendre() {
     $('titre-liste').textContent = 'Courses';
     $('resume-liste').textContent = '';
     $('a-prendre').innerHTML = '';
+    $('btn-trier').hidden = true;
     $('pris').innerHTML = '';
     $('bloc-pris').hidden = true;
     $('vide').hidden = false;
@@ -116,22 +130,39 @@ function rendre() {
   $('resume-liste').textContent = proprio() && nbPartage
     ? `${resume} Partagée avec ${nbPartage} personne${nbPartage > 1 ? 's' : ''}.`
     : resume;
-  $('a-prendre').innerHTML = aPrendre.map(ligne).join('');
+  const trie = triable(liste) && parRayon(liste);
+  $('btn-trier').hidden = !triable(liste) || (!trie && aPrendre.length < 2);
+  $('btn-trier').textContent = trie ? "Revenir à l'ordre d'ajout" : 'Trier par rayon';
+  $('btn-trier').setAttribute('aria-pressed', trie);
+  if (trie) {
+    const groupes = new Map(RAYONS.map((r) => [r.id, []]));
+    aPrendre.forEach((a) => groupes.get(rayonDe(a, liste)).push(a));
+    $('a-prendre').innerHTML = RAYONS.filter((r) => groupes.get(r.id).length).map((r) => `
+      <section class="rayon">
+        <h2 class="titre-rayon"><span aria-hidden="true">${r.icone}</span> ${echapper(r.nom)} <span class="nb-rayon">${groupes.get(r.id).length}</span></h2>
+        <ul class="articles">${groupes.get(r.id).map((a) => ligne(a, true)).join('')}</ul>
+      </section>`).join('');
+  } else {
+    $('a-prendre').innerHTML = aPrendre.length ? `<ul class="articles">${aPrendre.map((a) => ligne(a)).join('')}</ul>` : '';
+  }
   $('vide').textContent = "Rien à prendre ici. Ajoute un article en bas de l'écran.";
   $('vide').hidden = aPrendre.length > 0;
   $('bloc-pris').hidden = pris.length === 0;
   $('titre-pris').textContent = `Pris (${pris.length})`;
-  $('pris').innerHTML = pris.map(ligne).join('');
+  $('pris').innerHTML = pris.map((a) => ligne(a)).join('');
 
   rendreBandeau();
 }
 
-function ligne(a) {
+function ligne(a, avecRayon = false) {
   const qte = a.quantite ? `<span class="qte">${echapper(a.quantite)}</span>` : '';
+  const rayon = avecRayon
+    ? `<button type="button" class="btn-rayon" data-rayon="${echapper(a.id)}" aria-label="Changer le rayon de ${echapper(a.nom)}">⇄</button>`
+    : '';
   return `<li>
     <button type="button" class="article" data-basculer="${echapper(a.id)}" role="checkbox" aria-checked="${!!a.coche}">
       <span class="case">${COCHE_SVG}</span><span class="nom">${echapper(a.nom)}</span>${qte}
-    </button>
+    </button>${rayon}
     <button type="button" class="suppr" data-supprimer="${echapper(a.id)}" aria-label="Supprimer ${echapper(a.nom)}">✕</button>
   </li>`;
 }
@@ -175,7 +206,43 @@ $('contenu').addEventListener('click', (e) => {
     return;
   }
   const suppr = e.target.closest('[data-supprimer]');
-  if (suppr) store.supprimerArticle(suppr.dataset.supprimer);
+  if (suppr) { store.supprimerArticle(suppr.dataset.supprimer); return; }
+  const rayon = e.target.closest('[data-rayon]');
+  if (rayon) ouvrirChoixRayon(rayon.dataset.rayon);
+});
+
+$('btn-trier').addEventListener('click', () => {
+  const liste = listeActive();
+  if (!liste) return;
+  const nouveau = !parRayon(liste);
+  if (proprio()) store.trierListe(liste.id, nouveau);
+  else { localStorage.setItem('courses-tri-' + liste.id, nouveau ? '1' : '0'); rendre(); }
+  window.scrollTo({ top: 0 });
+});
+
+/* ----- Changer le rayon d'un article ----- */
+let articleRayon = null;
+function ouvrirChoixRayon(id) {
+  const a = etat.articles.find((x) => x.id === id);
+  const liste = listeActive();
+  if (!a || !liste) return;
+  articleRayon = a;
+  const actuel = rayonDe(a, liste);
+  $('titre-rayon').textContent = `Rayon de « ${a.nom} »`;
+  $('choix-rayons').innerHTML = RAYONS.map((r) => `<button type="button" class="btn-large btn-choix-rayon" data-choix="${r.id}"
+    aria-current="${r.id === actuel}"><span aria-hidden="true">${r.icone}</span> ${echapper(r.nom)}</button>`).join('');
+  $('dlg-rayon').showModal();
+}
+$('btn-annuler-rayon').addEventListener('click', () => $('dlg-rayon').close());
+$('choix-rayons').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-choix]');
+  const liste = listeActive();
+  if (!btn || !articleRayon || !liste) return;
+  $('dlg-rayon').close();
+  store.changerRayon(articleRayon.id, btn.dataset.choix);
+  const cle = normaliser(articleRayon.nom);
+  if (proprio() && cle) store.apprendreRayon(liste.id, cle, btn.dataset.choix);
+  articleRayon = null;
 });
 
 $('btn-vider').addEventListener('click', () => {
